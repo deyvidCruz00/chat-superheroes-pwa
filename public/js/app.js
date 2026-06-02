@@ -1,5 +1,5 @@
 var url = window.location.href;
-var swLocation = '/sw.js';
+var swLocation = './sw.js';
 
 var swReg;
 window.enviarNotificacion = enviarNotificacion;
@@ -8,7 +8,7 @@ if ( navigator.serviceWorker ) {
 
 
     if ( url.includes('localhost') ) {
-        swLocation = '/sw.js';
+        swLocation = './sw.js';
     }
 
 
@@ -36,11 +36,13 @@ var nuevoBtn    = $('#nuevo-btn');
 var salirBtn    = $('#salir-btn');
 var cancelarBtn = $('#cancel-btn');
 var postBtn     = $('#post-btn');
+var photoBtn    = $('#photo-btn');
 var avatarSel   = $('#seleccion');
 var timeline    = $('#timeline');
 
 var modal       = $('#modal');
 var modalAvatar = $('#modal-avatar');
+var cameraPreview = $('#camera-preview');
 var avatarBtns  = $('.seleccion-avatar');
 var txtMensaje  = $('#txtMensaje');
 
@@ -51,6 +53,7 @@ var installBtn      = $('#install-btn');
 
 // El usuario, contiene el ID del hÃ©roe seleccionado
 var usuario;
+var cameraStream = null;
 
 
 
@@ -79,6 +82,18 @@ function crearMensajeHTML(mensaje, personaje) {
     timeline.prepend(content);
     cancelarBtn.click();
 
+}
+
+function stopCameraPreview() {
+    if (!cameraStream) return;
+
+    cameraStream.getTracks().forEach(function(track) {
+        track.stop();
+    });
+
+    cameraStream = null;
+    cameraPreview.addClass('oculto');
+    cameraPreview.get(0).srcObject = null;
 }
 
 
@@ -170,6 +185,7 @@ nuevoBtn.on('click', function() {
 // Boton de cancelar mensaje
 cancelarBtn.on('click', function() {
     if ( !modal.hasClass('oculto') ) {
+        stopCameraPreview();
         modal.animate({ 
             marginTop: '+=1000px',
             opacity: 0
@@ -184,7 +200,13 @@ cancelarBtn.on('click', function() {
 postBtn.on('click', function() {
 
     var mensaje = txtMensaje.val();
+    recordRumEvent('message_submit_started', {
+        user: usuario,
+        messageLength: mensaje.length
+    });
+
     if ( mensaje.length === 0 ) {
+        recordRumEvent('message_submit_empty', { user: usuario });
         cancelarBtn.click();
         return;
     }
@@ -203,13 +225,65 @@ postBtn.on('click', function() {
         body: JSON.stringify( data )
     })
     .then( res => res.json() )
-    .then( res => console.log( 'app.js', res ))
-    .catch( err => console.log( 'app.js error:', err ));
+    .then( res => {
+        console.log( 'app.js', res );
+        recordRumEvent('message_submit_saved', {
+            user: usuario,
+            ok: Boolean(res.ok)
+        });
+    })
+    .catch( err => {
+        console.log( 'app.js error:', err );
+        recordRumEvent('message_submit_error', {
+            user: usuario,
+            error: err.message
+        });
+    });
 
 
 
     crearMensajeHTML( mensaje, usuario );
+    recordRumEvent('message_rendered', {
+        user: usuario,
+        timelineItems: timeline.children().length
+    });
 
+});
+
+photoBtn.on('click', async function() {
+    recordRumEvent('camera_activation_started', { user: usuario });
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        recordRumEvent('camera_activation_unsupported', { user: usuario });
+        console.log('La camara no esta disponible en este navegador');
+        return;
+    }
+
+    try {
+        stopCameraPreview();
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: 'environment',
+                width: { ideal: 640 },
+                height: { ideal: 480 }
+            },
+            audio: false
+        });
+
+        cameraPreview.removeClass('oculto');
+        cameraPreview.get(0).srcObject = cameraStream;
+
+        recordRumEvent('camera_activation_ready', {
+            user: usuario,
+            tracks: cameraStream.getVideoTracks().length
+        });
+    } catch (err) {
+        console.log('Error activando camara:', err);
+        recordRumEvent('camera_activation_error', {
+            user: usuario,
+            error: err.message
+        });
+    }
 });
 
 
@@ -235,6 +309,8 @@ getMensajes();
 
 
 // Web Vitals + IndexedDB (RUM)
+var rumSessionId = Date.now() + '-' + Math.random().toString(36).slice(2);
+
 function openRumDb() {
     return new Promise(function(resolve, reject) {
         if (!('indexedDB' in window)) {
@@ -283,23 +359,47 @@ function saveRumMetric(metric) {
 
 function buildMetricPayload(metric) {
     var navigationType = metric.navigationType || 'navigate';
+    var attribution = metric.attribution || {};
 
     return {
+        type: 'web-vital',
         name: metric.name,
         value: metric.value,
+        delta: metric.delta,
         rating: metric.rating,
         id: metric.id,
         navigationType: navigationType,
+        sessionId: rumSessionId,
+        url: window.location.href,
+        debugTarget: attribution.interactionTarget || attribution.largestShiftTarget || attribution.target || null,
+        debugLoadState: attribution.loadState || null,
         dateTime: new Date().toISOString()
     };
 }
 
 function reportWebVital(metric) {
     var payload = buildMetricPayload(metric);
-    console.log('web-vitals', payload);
+    console.log('[RUM web-vitals]', payload);
 
     saveRumMetric(payload).catch(function(err) {
         console.log('Error guardando web-vitals:', err);
+    });
+}
+
+function recordRumEvent(name, details) {
+    var payload = {
+        type: 'interaction',
+        name: name,
+        details: details || {},
+        sessionId: rumSessionId,
+        url: window.location.href,
+        dateTime: new Date().toISOString()
+    };
+
+    console.log('[RUM interaction]', payload);
+
+    saveRumMetric(payload).catch(function(err) {
+        console.log('Error guardando evento RUM:', err);
     });
 }
 
@@ -309,9 +409,13 @@ function initWebVitals() {
         return;
     }
 
-    window.webVitals.onLCP(reportWebVital);
-    window.webVitals.onINP(reportWebVital);
-    window.webVitals.onCLS(reportWebVital);
+    var reportOptions = {
+        reportAllChanges: true
+    };
+
+    window.webVitals.onLCP(reportWebVital, reportOptions);
+    window.webVitals.onINP(reportWebVital, reportOptions);
+    window.webVitals.onCLS(reportWebVital, reportOptions);
 }
 
 if ('requestIdleCallback' in window) {

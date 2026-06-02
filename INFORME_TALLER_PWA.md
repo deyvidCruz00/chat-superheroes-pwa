@@ -28,37 +28,35 @@
 - Evidencia (screenshot): antes y despues del Performance (normal vs 3G+CPU6x).
 
 ### Punto 5. Ajustes segun Core Web Vitals
-- Solucion: Se corrigieron causas de CLS y se optimizaron elementos visuales (dimensiones fijas y espacio reservado).
+- Solucion: Se corrigieron causas de CLS/INP/LCP y se optimizo la carga inicial con `preconnect`, `display=swap`, `preload` del avatar inicial, scripts con `defer`, IDs unicos en botones y espacio reservado para la vista previa de camara.
 - Evidencia (screenshot): comparativo de Lighthouse/Performance antes y despues.
 - Fragmento de codigo (HTML + CSS):
 ```html
+<link rel="preload" as="image" href="img/avatars/spiderman.jpg">
 <img data-user="spiderman" src="img/avatars/spiderman.jpg" class="seleccion-avatar" width="150" height="150">
+<video id="camera-preview" class="camera-preview oculto" autoplay muted playsinline></video>
 ```
 ```css
 .seleccion-avatar { width: 150px; height: 150px; }
 .avatar { min-height: 60px; }
+.camera-preview { width: 100%; max-height: 220px; object-fit: cover; }
 ```
 
 ### Punto 6. Incorporar web-vitals y capturar RUM
-- Solucion: Se instalo web-vitals y se registran LCP, INP y CLS en consola e IndexedDB (pwa-rum-db / metrics).
+- Solucion: Se instalo `web-vitals@5.3.0` y se carga la build `web-vitals.attribution.iife.js`. Se registran LCP, INP y CLS en consola e IndexedDB (`pwa-rum-db` / `metrics`) junto con eventos de interaccion al enviar mensajes y activar la camara.
 - Evidencia (screenshot): consola con logs de web-vitals y Application > IndexedDB con registros.
 - Fragmento de codigo (web-vitals + IndexedDB):
 ```javascript
 function reportWebVital(metric) {
-  var payload = {
-    name: metric.name,
-    value: metric.value,
-    rating: metric.rating,
-    id: metric.id,
-    navigationType: metric.navigationType || 'navigate',
-    dateTime: new Date().toISOString()
-  };
-  console.log('web-vitals', payload);
+  var payload = buildMetricPayload(metric);
+  console.log('[RUM web-vitals]', payload);
   saveRumMetric(payload);
 }
-window.webVitals.onLCP(reportWebVital);
-window.webVitals.onINP(reportWebVital);
-window.webVitals.onCLS(reportWebVital);
+
+var reportOptions = { reportAllChanges: true };
+window.webVitals.onLCP(reportWebVital, reportOptions);
+window.webVitals.onINP(reportWebVital, reportOptions);
+window.webVitals.onCLS(reportWebVital, reportOptions);
 ```
 
 ## 3. Herramientas aplicadas
@@ -85,8 +83,11 @@ Impacto observado en LCP, INP y CLS:
 
 
 ## 6. Ajustes realizados en el codigo (resumen breve)
-- Dimensiones fijas en imagenes clave y reserva de espacio para avatares.
-- Captura de CWV con web-vitals y guardado en IndexedDB.
+- Dimensiones fijas en imagenes clave, reserva de espacio para avatares y vista previa de camara.
+- Optimizacion de carga inicial: `preconnect`, fuentes con `display=swap`, `preload` del avatar inicial y scripts con `defer`.
+- Correccion de IDs duplicados en los botones flotantes del modal para mejorar accesibilidad y evitar conflictos de interaccion.
+- Captura de CWV con `web-vitals` y guardado en IndexedDB.
+- Captura de eventos RUM de interaccion: `message_submit_started`, `message_rendered`, `camera_activation_started`, `camera_activation_ready` y errores asociados.
 
 ## 7. Auditoria despues de los cambios
 | Herramienta | Dispositivo | Performance | Accessibility | Best Practices | SEO | LCP | INP | CLS | Observaciones |

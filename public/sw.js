@@ -5,14 +5,14 @@ importScripts('js/sw-db.js');
 importScripts('js/sw-utils.js');
 
 
-const STATIC_CACHE    = 'static-v2';
+const STATIC_CACHE    = 'static-v3';
 const DYNAMIC_CACHE   = 'dynamic-v1';
-const INMUTABLE_CACHE = 'inmutable-v1';
+const INMUTABLE_CACHE = 'inmutable-v2';
 
 
 const APP_SHELL = [
-    '/',
-    'index.html',
+    './',
+    './index.html',
     'css/style.css',
     'img/favicon.ico',
     'img/avatars/hulk.jpg',
@@ -21,7 +21,7 @@ const APP_SHELL = [
     'img/avatars/thor.jpg',
     'img/avatars/wolverine.jpg',
     'js/app.js',
-    'vendor/web-vitals/dist/web-vitals.iife.js',
+    'https://unpkg.com/web-vitals@5/dist/web-vitals.attribution.iife.js',
     'js/sw-utils.js',
     'js/libs/plugins/mdtoast.min.js',
     'js/libs/plugins/mdtoast.min.css'
@@ -33,7 +33,8 @@ const APP_SHELL_INMUTABLE = [
     //'https://use.fontawesome.com/releases/v5.3.1/css/all.css',
     'https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.7.0/animate.css',
     'https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js',
-    'https://cdn.jsdelivr.net/npm/pouchdb@7.0.0/dist/pouchdb.min.js'
+    'https://cdn.jsdelivr.net/npm/pouchdb@7.0.0/dist/pouchdb.min.js',
+    'https://unpkg.com/web-vitals@5/dist/web-vitals.attribution.iife.js'
 ];
 
 
@@ -150,10 +151,10 @@ self.addEventListener('push', e => {
         badge: 'img/favicon.ico',
         image: 'https://vignette.wikia.nocookie.net/marvelcinematicuniverse/images/5/5b/Torre_de_los_Avengers.png/revision/latest?cb=20150626220613&path-prefix=es',
         vibrate: [125,75,125,275,200,275,125,75,125,275,200,600,200,600],
-        openUrl: '/',
+        openUrl: './',
         data: {
             // url: 'https://google.com',
-            url: '/',
+            url: './',
             id: data.usuario
         },
         actions: [
