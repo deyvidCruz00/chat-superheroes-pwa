@@ -1,0 +1,19 @@
+
+
+# Ignore vscode AI rules
+.github\instructions\codacy.instructions.md
+
+# Node
+node_modules/
+npm-debug.log
+
+# Build artifacts
+build/
+coverage/
+
+# OS/editor
+.DS_Store
+.idea/
+*.iml
+*.pem
+*.zip
